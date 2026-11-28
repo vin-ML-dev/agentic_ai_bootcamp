@@ -1,0 +1,17 @@
+[
+  {
+    "order_id": "O-9001",
+    "customer_id": "C-501",
+    "status": "shipped"
+  },
+  {
+    "order_id": "O-9002",
+    "customer_id": "C-502",
+    "status": "delayed"
+  },
+  {
+    "order_id": "O-9003",
+    "customer_id": "C-503",
+    "status": "delivered"
+  }
+]
