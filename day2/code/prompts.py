@@ -1,6 +1,9 @@
 """
-Day 2 - Prompt and tool description
+Day 2 - Prompt and tool
 """
+
+from langchain_core.tools import tool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 # Instructions for the model
 SYSTEM_PROMPT = (
@@ -8,20 +11,22 @@ SYSTEM_PROMPT = (
     "Read the ticket and propose a short note to add to it."
 )
 
-# A tool the model is allowed to ASK for.
-# It would change a record, so today we only look at the request - we never run it.
-ADD_TICKET_NOTE_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "add_ticket_note",
-        "description": "Add a short note to a support ticket.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "ticket_id": {"type": "string", "description": "Ticket ID, e.g. T-1001"},
-                "note": {"type": "string", "description": "The note to add"},
-            },
-            "required": ["ticket_id", "note"],
-        },
-    },
-}
+
+# A normal Python function -> @tool makes it a tool
+#   name        = function name
+#   description = first line of the docstring
+#   parameters  = function inputs + types + the Args: lines
+@tool(parse_docstring=True)
+def add_ticket_note(ticket_id: str, note: str) -> str:
+    """Add a short note to a support ticket.
+
+    Args:
+        ticket_id: Ticket ID, e.g. T-1001
+        note: The note to add
+    """
+    # It would change a record, so today we NEVER run it - we only look at the request
+    return f"Note added to {ticket_id}"
+
+
+# Convert the tool into the format the model understands
+ADD_TICKET_NOTE_TOOL = convert_to_openai_tool(add_ticket_note)
