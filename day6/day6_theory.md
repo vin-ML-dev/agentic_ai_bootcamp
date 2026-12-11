@@ -6,6 +6,7 @@
 3. Returning tool results to the model
 4. Matching each tool call with its result
 5. Bounding the loop and ending completed tasks
+6. Built-in shortcuts: the same agent with LangChain and LangGraph
 
 ---
 
@@ -24,6 +25,10 @@
 | **Tool call ID** | A unique label the model gives each tool call, e.g. `call_abc123`. |
 | **Step limit** | The **maximum** number of steps. The loop must stop when it's reached. |
 | **Execution record** | A saved log of every step: what the model asked, which tool ran, what came back. |
+| **Built-in** | A ready-made piece from a library, so we don't write it ourselves. |
+| **Decorator** | A line starting with `@` above a function that adds extra powers, e.g. `@tool`. |
+| **ToolNode** | A LangGraph node that runs the model's tool calls for us. |
+| **Conditional edge** | An arrow that **chooses** the next node (first look today, more on Day 7). |
 
 ---
 
@@ -294,6 +299,77 @@ We save a short **record** of every step, so we can check later what the agent d
 
 ---
 
+## 6. Built-in Shortcuts: LangChain and LangGraph
+
+We wrote the agent loop **by hand** so we understand every step.
+LangChain and LangGraph have **ready-made pieces** that do the same jobs for us. We use them from now on.
+
+| Job | By hand (sections 1–5) | Built-in |
+|---|---|---|
+| Describe a tool | A dict in the `TOOLS` list | `@tool` decorator |
+| Talk to the model | Our `ask_model_with_tools()` | `ChatOpenAI` |
+| Give the tools to the model | `tools=TOOLS` in every call | `llm.bind_tools(tools)` |
+| Keep the conversation | Our own `messages` list | `MessagesState` |
+| Run tools + match `tool_call_id` | `handle_tool_calls()` | `ToolNode` |
+| Tool call or final answer? | `if reply.tool_calls:` | `tools_condition` |
+| Stop the loop | `MAX_STEPS` | `recursion_limit` |
+| The whole agent | ~40 lines | `create_agent(...)` |
+
+### `@tool`: a function becomes a tool
+
+```python
+from langchain_core.tools import tool
+
+@tool(args_schema=OrderInput)          # Day 3 input rules: checked automatically
+def get_order_status(order_id: str) -> dict:
+    """Look up the current status of an order by its order ID."""   # becomes the description
+    return call_support_api(f"/orders/{order_id}")
+```
+
+### `ChatOpenAI` and `bind_tools`: the model
+
+```python
+from langchain_openai import ChatOpenAI
+
+llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)   # LangChain's model client
+llm_with_tools = llm.bind_tools(tools)                  # the model now knows our tools
+```
+
+> We keep using this `llm` object in the next days.
+
+### `ToolNode` and `tools_condition`: the loop as a graph
+
+```python
+from langgraph.graph import StateGraph, MessagesState, START
+from langgraph.prebuilt import ToolNode, tools_condition
+
+builder = StateGraph(MessagesState)                     # a state with a "messages" list
+builder.add_node("agent", agent)                        # the model decides
+builder.add_node("tools", ToolNode(tools))              # runs the tools, matches the IDs
+builder.add_edge(START, "agent")
+builder.add_conditional_edges("agent", tools_condition) # tool call -> "tools", answer -> END
+builder.add_edge("tools", "agent")                      # back to the model
+graph = builder.compile()
+
+graph.invoke(start_state, {"recursion_limit": 10})      # the step limit
+```
+
+```
+   START ──► agent ──── tools_condition ────► END   (final answer)
+               ▲              │
+               │              ▼ (tool call)
+               └────────── tools  (ToolNode)
+```
+
+### A first look at a conditional edge
+
+`add_conditional_edges` is new: it's an arrow that **chooses** where to go next.
+`tools_condition` looks at the model's reply and picks **tools** or **END**.
+
+> On **Day 7** we write our **own** routing function for a conditional edge.
+
+---
+
 ## Our Agent Is Still Safe
 
 - All four tools are **read-only**: the agent can **look up** records, but **can't change** them.
@@ -343,3 +419,5 @@ git push origin main
 - Only tools in our **dictionary** can run, and all of them are **read-only**
 - The loop ends with a **final answer** or the **step limit**, and it **always stops**
 - **Execution records** show exactly what the agent did
+- Built-ins do the same jobs: `@tool`, `ChatOpenAI` + `bind_tools`, `ToolNode`, `tools_condition`, `recursion_limit`
+- `add_conditional_edges` makes an arrow that **chooses** the next node (more on Day 7)
